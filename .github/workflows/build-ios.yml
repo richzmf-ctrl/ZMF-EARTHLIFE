@@ -1,0 +1,278 @@
+name: Build iOS (ZMF EarthLife)
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish the IPA(s) as a GitHub Release"
+        type: boolean
+        default: false
+      fetch_world_data:
+        description: "Download OpenStreetMap data for the playable Manhattan neighbourhood"
+        type: boolean
+        default: true
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_NAME: ZMFEarthLife
+  APP_VERSION: "0.1.0"
+  IPA_NAME: ZMFEarthLife-V0.1.0.ipa
+  # Times Square / Bryant Park playable neighbourhood (south,west,north,east). Must match WorldDatabase.
+  REGION_ID: us-ny-nyc-midtown-core
+  REGION_BBOX: "40.7505,-73.9905,40.7600,-73.9790"
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Engine core tests (C++, Python, Swift)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: ./scripts/select-xcode.sh
+      - name: Native C++ core tests
+        run: ./scripts/test-native.sh
+      - name: EarthGenesis converter tests
+        run: python3 -m unittest discover -s tools/earthgenesis/tests -v
+      - name: Validate asset manifests
+        run: python3 scripts/validate_assets.py
+      - name: Swift package tests (EarthLifeCore)
+        run: |
+          set -o pipefail
+          swift test --package-path Packages/EarthLifeCore 2>&1 | tee swift-test.log
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-log
+          path: swift-test.log
+          if-no-files-found: ignore
+
+  build-unsigned:
+    name: Unsigned IPA (no Apple credentials)
+    runs-on: macos-15
+    timeout-minutes: 60
+    needs: core-tests
+    permissions:
+      contents: write   # only used when publishing a release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: ./scripts/select-xcode.sh
+
+      - name: Resolve dependencies
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+
+      - name: Validate asset manifests
+        run: python3 scripts/validate_assets.py
+
+      - name: Build Manhattan region pack from OpenStreetMap
+        id: world
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.fetch_world_data }}
+        continue-on-error: true
+        run: |
+          set -e
+          python3 tools/earthgenesis/earthgenesis.py fetch --bbox "$REGION_BBOX" --out "$RUNNER_TEMP/osm.json"
+          python3 tools/earthgenesis/earthgenesis.py convert --osm "$RUNNER_TEMP/osm.json" --bbox "$REGION_BBOX" \
+            --region-id "$REGION_ID" --name "Midtown Manhattan — Times Square / Bryant Park" \
+            --out "App/Resources/Regions/$REGION_ID.elrp" --require-buildings
+          python3 tools/earthgenesis/earthgenesis.py inspect "App/Resources/Regions/$REGION_ID.elrp" | tee "$RUNNER_TEMP/world.json"
+          python3 scripts/validate_assets.py
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Compile app (Swift, C++, Metal) for arm64 iOS devices
+        run: |
+          set -o pipefail
+          xcodebuild -project "$APP_NAME.xcodeproj" -scheme "$APP_NAME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee xcodebuild.log | grep -E "error:|warning: unre|\*\* BUILD" || true
+          test -d "build/Build/Products/Release-iphoneos/$APP_NAME.app"
+
+      - name: Package IPA (Payload/ structure)
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R "build/Build/Products/Release-iphoneos/$APP_NAME.app" Payload/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload "$IPA_NAME" 2>/dev/null || zip -qry "$IPA_NAME" Payload
+          unzip -l "$IPA_NAME" | head -20
+          lipo -info "Payload/$APP_NAME.app/$APP_NAME"
+
+      - name: Build report
+        if: always()
+        run: |
+          ./scripts/build-report.sh unsigned "${{ steps.world.outcome }}" > build-report.md
+          cat build-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZMFEarthLife-V0.1.0-unsigned
+          path: ${{ env.IPA_NAME }}
+          if-no-files-found: error
+
+      - name: Upload build report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-report-unsigned
+          path: |
+            build-report.md
+            xcodebuild.log
+            App/Resources/Regions/*.json
+          if-no-files-found: ignore
+
+      - name: Publish release (unsigned)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then TAG="v${APP_VERSION}-build${GITHUB_RUN_NUMBER}"; fi
+          mv "$IPA_NAME" "ZMFEarthLife-V0.1.0-unsigned.ipa"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "ZMF EarthLife $TAG" --notes-file build-report.md
+          gh release upload "$TAG" "ZMFEarthLife-V0.1.0-unsigned.ipa" build-report.md --clobber
+
+  build-signed:
+    name: Signed IPA (requires signing secrets)
+    runs-on: macos-15
+    timeout-minutes: 60
+    needs: core-tests
+    if: ${{ github.event_name != 'pull_request' }}
+    permissions:
+      contents: write
+    env:
+      HAS_SIGNING: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
+    steps:
+      - name: Signing secrets not configured
+        if: ${{ env.HAS_SIGNING != 'true' }}
+        run: |
+          echo "Signed build skipped: add IOS_CERTIFICATE_P12_BASE64, IOS_CERTIFICATE_PASSWORD,"
+          echo "IOS_PROVISIONING_PROFILE_BASE64 and IOS_TEAM_ID repository secrets to enable it."
+          echo "### Signed build skipped (no signing secrets configured)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        if: ${{ env.HAS_SIGNING == 'true' }}
+
+      - name: Select Xcode and install XcodeGen
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        run: |
+          ./scripts/select-xcode.sh
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Build Manhattan region pack from OpenStreetMap
+        id: world
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        continue-on-error: true
+        run: |
+          set -e
+          python3 tools/earthgenesis/earthgenesis.py fetch --bbox "$REGION_BBOX" --out "$RUNNER_TEMP/osm.json"
+          python3 tools/earthgenesis/earthgenesis.py convert --osm "$RUNNER_TEMP/osm.json" --bbox "$REGION_BBOX" \
+            --region-id "$REGION_ID" --name "Midtown Manhattan — Times Square / Bryant Park" \
+            --out "App/Resources/Regions/$REGION_ID.elrp" --require-buildings
+
+      - name: Import signing certificate and provisioning profile
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        env:
+          P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          echo "$PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychain -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" "$RUNNER_TEMP/profile.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c "Print Name" "$RUNNER_TEMP/profile.plist")
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print Entitlements:application-identifier" "$RUNNER_TEMP/profile.plist" | cut -d. -f2-)
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          echo "PROFILE_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "PROFILE_UUID=$UUID" >> "$GITHUB_ENV"
+          echo "SIGNED_BUNDLE_ID=$BUNDLE" >> "$GITHUB_ENV"
+          echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Archive and export signed IPA
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        env:
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          EXPORT_METHOD: ${{ secrets.IOS_EXPORT_METHOD }}
+        run: |
+          set -o pipefail
+          xcodegen generate
+          METHOD="${EXPORT_METHOD:-development}"
+          IDENTITY="Apple Development"
+          if [ "$METHOD" != "development" ] && [ "$METHOD" != "debugging" ]; then IDENTITY="Apple Distribution"; fi
+          xcodebuild -project "$APP_NAME.xcodeproj" -scheme "$APP_NAME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$APP_NAME.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual PRODUCT_BUNDLE_IDENTIFIER="$SIGNED_BUNDLE_ID" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" CODE_SIGN_IDENTITY="$IDENTITY" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN_PATH" \
+            archive 2>&1 | tee xcodebuild-signed.log | grep -E "error:|\*\* ARCHIVE" || true
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>${METHOD}</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict><key>${SIGNED_BUNDLE_ID}</key><string>${PROFILE_UUID}</string></dict>
+            <key>compileBitcode</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/$APP_NAME.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export"
+          cp "$RUNNER_TEMP/export/"*.ipa "ZMFEarthLife-V0.1.0.ipa"
+
+      - name: Build report
+        if: ${{ always() && env.HAS_SIGNING == 'true' }}
+        run: |
+          ./scripts/build-report.sh signed "${{ steps.world.outcome }}" > build-report-signed.md
+          cat build-report-signed.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed IPA
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZMFEarthLife-V0.1.0-signed
+          path: ZMFEarthLife-V0.1.0.ipa
+          if-no-files-found: error
+
+      - name: Publish release (signed)
+        if: ${{ env.HAS_SIGNING == 'true' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then TAG="v${APP_VERSION}-build${GITHUB_RUN_NUMBER}"; fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "ZMF EarthLife $TAG" --notes-file build-report-signed.md
+          gh release upload "$TAG" "ZMFEarthLife-V0.1.0.ipa" --clobber
+
+      - name: Clean up keychain
+        if: ${{ always() && env.HAS_SIGNING == 'true' }}
+        run: security delete-keychain "$KEYCHAIN_PATH" || true

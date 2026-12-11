@@ -1,0 +1,23 @@
+{
+  "packID": "starter-extras",
+  "name": "Starter Extras",
+  "license": "CC0-1.0",
+  "items": [
+    {
+      "id": "extras.top.raglan",
+      "name": "Raglan Baseball Tee",
+      "slot": "top",
+      "categories": ["everyday", "athletic"],
+      "material": "cotton",
+      "pattern": "solid",
+      "defaultColor": {"r": 0.8, "g": 0.8, "b": 0.78},
+      "secondaryColor": {"r": 0.02, "g": 0.03, "b": 0.1},
+      "priceCents": 2400,
+      "colorCustomizable": true,
+      "sourcePack": "starter-extras",
+      "shape": {"torsoLength": 1.3, "neckline": 0.15, "sleeveLength": 0.7, "legLength": 0, "thickness": 0.008,
+                "flare": 0, "splitLegs": true, "shaftHeight": 0, "heelHeight": 0,
+                "hairLength": 0, "hairVolume": 0.5, "hairCurl": 0, "bangs": false, "ponytail": false, "bun": false}
+    }
+  ]
+}

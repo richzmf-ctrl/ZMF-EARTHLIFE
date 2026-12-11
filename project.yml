@@ -1,0 +1,94 @@
+# XcodeGen specification for ZMF EarthLife. Generate with: xcodegen generate
+name: ZMFEarthLife
+options:
+  bundleIdPrefix: com.zmfstudios
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  EarthLifeCore:
+    path: Packages/EarthLifeCore
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+targets:
+  ZMFEarthLife:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+      - path: App/Shaders
+      - path: App/Resources/Regions
+        type: folder
+        buildPhase: resources
+      - path: Assets/WardrobePacks
+        type: folder
+        buildPhase: resources
+      - path: Assets/LICENSES.json
+        buildPhase: resources
+    dependencies:
+      - package: EarthLifeCore
+        product: EarthLifeCore
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: Vision.framework
+      - sdk: AVFoundation.framework
+      - sdk: GameController.framework
+      - sdk: ARKit.framework
+        weak: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: EarthLife
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSupportsIndirectInputEvents: true
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIStatusBarHidden: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        GCSupportsControllerUserInteraction: true
+        GCSupportedGameControllers:
+          - ProfileName: ExtendedGamepad
+        NSPhotoLibraryUsageDescription: "Choose reference photos you are authorised to use. Photos are analysed on this iPhone only and never uploaded."
+        NSCameraUsageDescription: "Optional TrueDepth face scan to improve your character's likeness. Scan data stays on this iPhone."
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_NAME: ZMFEarthLife
+        PRODUCT_BUNDLE_IDENTIFIER: com.zmfstudios.earthlife
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        ENABLE_BITCODE: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        MTL_FAST_MATH: YES
+        MTL_ENABLE_DEBUG_INFO: NO
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
+        GCC_OPTIMIZATION_LEVEL: s
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+      configs:
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+          MTL_ENABLE_DEBUG_INFO: INCLUDE_SOURCE
+schemes:
+  ZMFEarthLife:
+    build:
+      targets:
+        ZMFEarthLife: all
+    run:
+      config: Debug
+    archive:
+      config: Release

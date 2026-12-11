@@ -1,0 +1,48 @@
+{
+  "manifestVersion": 1,
+  "project": "ZMF EarthLife V0.1.0",
+  "notes": "Every asset shipped in the app must be listed here with its source and license. CI fails if an entry is incomplete.",
+  "assets": [
+    {
+      "id": "engine.source",
+      "description": "All source code, shaders, procedural meshes (human body, face morphs, garments, hair, furniture, buildings) and procedural textures",
+      "author": "ZMF Studios",
+      "license": "Proprietary (ZMF Studios original work)",
+      "source": "This repository",
+      "redistributable": true
+    },
+    {
+      "id": "map.openstreetmap",
+      "description": "Region pack geometry built at CI time from OpenStreetMap via the Overpass API",
+      "author": "OpenStreetMap contributors",
+      "license": "ODbL-1.0",
+      "source": "https://www.openstreetmap.org/copyright",
+      "attributionRequired": "Map data (c) OpenStreetMap contributors",
+      "redistributable": true
+    },
+    {
+      "id": "map.nyc-open-data-footprints",
+      "description": "Optional NYC building footprints GeoJSON (only when supplied to the converter)",
+      "author": "City of New York",
+      "license": "NYC Open Data Terms of Use",
+      "source": "https://opendata.cityofnewyork.us/overview/#termsofuse",
+      "redistributable": true
+    },
+    {
+      "id": "wardrobe.builtin",
+      "description": "Built-in parametric wardrobe catalogue (130 items incl. 20 hairstyles)",
+      "author": "ZMF Studios",
+      "license": "Proprietary (ZMF Studios original work)",
+      "source": "Packages/EarthLifeCore/Sources/EarthLifeCore/Wardrobe/Wardrobe.swift",
+      "redistributable": true
+    },
+    {
+      "id": "wardrobe.pack.starter-extras",
+      "description": "Example importable clothing pack",
+      "author": "ZMF Studios",
+      "license": "CC0-1.0",
+      "source": "Assets/WardrobePacks/starter-extras.json",
+      "redistributable": true
+    }
+  ]
+}

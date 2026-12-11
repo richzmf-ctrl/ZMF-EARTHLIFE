@@ -1,0 +1,18 @@
+# Xcode / build
+*.xcodeproj/
+build/
+DerivedData/
+Payload/
+*.ipa
+*.xcarchive
+.build/
+.swiftpm/
+Packages/EarthLifeCore/.build/
+xcuserdata/
+# Generated region packs (built by CI)
+App/Resources/Regions/*.elrp
+App/Resources/Regions/*.elrp.json
+# Python
+__pycache__/
+*.pyc
+.DS_Store

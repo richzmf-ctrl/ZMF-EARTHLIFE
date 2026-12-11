@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"bin": "999001", "heightroof": "98.5"}, "geometry": {"type": "Polygon", "coordinates": [[[-73.985, 40.755], [-73.98476216977272, 40.755], [-73.98476216977272, 40.75486486486487], [-73.985, 40.75486486486487], [-73.985, 40.755]]]}}]}
