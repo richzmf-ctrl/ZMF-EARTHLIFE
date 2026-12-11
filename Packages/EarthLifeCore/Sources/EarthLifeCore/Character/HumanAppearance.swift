@@ -2,6 +2,7 @@
 // The same morph names drive the procedural human mesh (app renderer), the
 // photo face-fitting optimiser and fictional genetic inheritance.
 import Foundation
+import simd
 
 public enum FaceMorph: String, Codable, CaseIterable, Sendable {
     case faceWidth, faceLength, jawWidth, jawAngle, chinLength, chinWidth, cheekboneWidth,

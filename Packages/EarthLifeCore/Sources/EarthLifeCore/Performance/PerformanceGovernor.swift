@@ -2,6 +2,7 @@
 // memory budgets and NPC limits. Pure logic so it is unit-testable; the app feeds it
 // measured frame times and ProcessInfo thermal state.
 import Foundation
+import simd
 
 public enum GraphicsPreset: String, Codable, CaseIterable, Sendable {
     case batterySaver, balanced, high, cinematic

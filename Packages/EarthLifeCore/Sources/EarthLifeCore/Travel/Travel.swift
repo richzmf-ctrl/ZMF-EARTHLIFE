@@ -1,6 +1,7 @@
 // Real-world transportation: journey planning for walking, running, car, taxi, bus,
 // subway, train, ferry and aircraft, with Realistic and Quick travel modes.
 import Foundation
+import simd
 
 public enum TransportMode: String, Codable, CaseIterable, Sendable {
     case walk, run, car, taxi, bus, subway, train, ferry, aircraft

@@ -7,6 +7,7 @@
 // * Writes are atomic with a rolling backup; loading falls back to the backup if the
 //   primary file is corrupt (save-file recovery).
 import Foundation
+import simd
 
 public struct EarthMasterTemplate: Codable, Equatable, Sendable {
     public struct PackRef: Codable, Equatable, Hashable, Sendable {

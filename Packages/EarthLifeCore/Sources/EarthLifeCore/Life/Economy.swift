@@ -2,6 +2,7 @@
 // All money is fictional gameplay currency, displayed as "EC" (EarthCredits).
 // Amounts are stored as integer cents to avoid floating-point drift.
 import Foundation
+import simd
 
 public enum TransactionCategory: String, Codable, Sendable, CaseIterable {
     case wage, rent, propertyPurchase, propertySale, transport, food, shopping, furniture, clothing, bills, gift, other

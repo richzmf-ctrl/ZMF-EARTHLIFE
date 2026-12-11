@@ -1,6 +1,7 @@
 // Living Earth — persistent digital citizens, relationships and households.
 // All citizens are fictional.
 import Foundation
+import simd
 
 public struct Relationship: Codable, Equatable, Sendable {
     public var friendship: Double = 0     // −100...100

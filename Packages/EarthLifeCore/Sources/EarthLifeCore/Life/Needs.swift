@@ -1,5 +1,6 @@
 // Living Earth — needs, personality and identity data for digital citizens.
 import Foundation
+import simd
 
 public enum NeedKind: String, Codable, CaseIterable, Sendable {
     case hunger, energy, hygiene, social, fun, comfort, bladder, emotional

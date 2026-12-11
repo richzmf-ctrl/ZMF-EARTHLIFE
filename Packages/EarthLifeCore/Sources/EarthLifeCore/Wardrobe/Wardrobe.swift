@@ -5,6 +5,7 @@
 // wearable in game. Items differ in shape (coverage, sleeves, neckline, flare), material and
 // pattern. Additional items can be imported as JSON asset packs (`WardrobePack`).
 import Foundation
+import simd
 
 public enum GarmentSlot: String, Codable, CaseIterable, Sendable {
     case top, bottom, fullBody, outerwear, footwear, accessory, hair
@@ -376,7 +377,7 @@ public enum WardrobeCatalog {
             ("hair.locs", "Shoulder Locs", { $0.hairLength = 0.55; $0.hairVolume = 0.7; $0.hairCurl = 0.6 }),
         ]
         return specs.map { id, name, cfg in
-            item(id, name, .hair, [.everyday], .synthetic, RGB.fromSRGB(0.2, 0.13, 0.08), price: 0) { s in cfg(&s) }
+            WardrobeCatalog.item(id, name, .hair, [.everyday], .synthetic, RGB.fromSRGB(0.2, 0.13, 0.08), price: 0) { (s: inout GarmentShape) in cfg(&s) }
         }
     }()
 

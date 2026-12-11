@@ -1,5 +1,6 @@
 // WorldFamilyTree — family relationship database and GEDCOM import.
 import Foundation
+import simd
 
 public enum ParentLinkKind: String, Codable, Sendable { case biological, adoptive }
 

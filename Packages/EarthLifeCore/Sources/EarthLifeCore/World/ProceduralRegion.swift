@@ -109,7 +109,7 @@ public enum ProceduralRegion {
 
         let header = RegionPackHeader(origin: origin, chunkSize: chunkSize, regionID: regionID, name: name,
                                       attribution: "Procedurally generated placeholder. Not real-world geometry.")
-        let sorted = chunks.values.sorted { ($0.coord.x, $0.coord.z) < ($1.coord.x, $1.coord.z) }
+        let sorted = chunks.values.sorted { a, b in a.coord.x != b.coord.x ? a.coord.x < b.coord.x : a.coord.z < b.coord.z }
         return RegionPack.build(header: header, chunks: sorted)
     }
 }

@@ -2,6 +2,7 @@
 // Sparse-set component storage: O(1) add/remove/lookup with densely packed
 // iteration. Systems run in a fixed, explicit order each tick.
 import Foundation
+import simd
 
 public struct Entity: Hashable, Codable, Sendable, CustomStringConvertible {
     public let index: UInt32

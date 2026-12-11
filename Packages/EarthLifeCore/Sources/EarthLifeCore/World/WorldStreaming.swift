@@ -2,6 +2,7 @@
 // Near chunks load at full detail, a wider ring loads as low-detail massing,
 // and everything else is unloaded. The complete Earth never resides in memory.
 import Foundation
+import simd
 
 public enum ChunkDetail: Int, Comparable, Sendable {
     case unloaded = 0, low = 1, full = 2
@@ -69,9 +70,14 @@ public final class ChunkStreamer {
         for k in want.keys { lastUse[k] = tick }
 
         // Upgrades/new loads, nearest first.
-        let needed = want.filter { (resident[$0.key] ?? .unloaded) < $0.value }
-            .sorted { $0.key.distance(to: center) < $1.key.distance(to: center) ||
-                ($0.key.distance(to: center) == $1.key.distance(to: center) && ($0.key.x, $0.key.z) < ($1.key.x, $1.key.z)) }
+        var needed: [(key: ChunkCoord, value: ChunkDetail)] = []
+        for (k, d) in want where (resident[k] ?? .unloaded) < d { needed.append((key: k, value: d)) }
+        needed.sort { a, b in
+            let da = a.key.distance(to: center), db = b.key.distance(to: center)
+            if da != db { return da < db }
+            if a.key.x != b.key.x { return a.key.x < b.key.x }
+            return a.key.z < b.key.z
+        }
         for (k, d) in needed.prefix(settings.maxLoadsPerUpdate) {
             plan.load.append((k, d))
             resident[k] = d
@@ -85,7 +91,7 @@ public final class ChunkStreamer {
                 .prefix(resident.count - settings.maxLoadedChunks)
             for v in victims { resident[v] = nil; plan.unload.append(v) }
         }
-        plan.unload.sort { ($0.x, $0.z) < ($1.x, $1.z) }
+        plan.unload.sort { a, b in a.x != b.x ? a.x < b.x : a.z < b.z }
         return plan
     }
 }

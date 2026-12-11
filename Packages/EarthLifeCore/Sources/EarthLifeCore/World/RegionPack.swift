@@ -12,6 +12,7 @@
 //   str = u16 byteLength + UTF-8 bytes
 // Coordinates are engine metres relative to the region origin: x = east, z = south.
 import Foundation
+import simd
 
 public enum DataSource: UInt8, Codable, Sendable {
     case measured = 0                         // footprint and height from source data

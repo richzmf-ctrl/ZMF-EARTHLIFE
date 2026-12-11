@@ -1,6 +1,7 @@
 // Living Earth — interactive objects and the actions they advertise.
 // The same advertisements drive player commands and autonomous utility AI.
 import Foundation
+import simd
 
 public enum ObjectKind: String, Codable, CaseIterable, Sendable {
     case bed, chair, sofa, diningTable, fridge, stove, counter, sink, shower, bathtub, toilet,

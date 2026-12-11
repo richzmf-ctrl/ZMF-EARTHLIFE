@@ -11,6 +11,7 @@
 // A single photograph is an APPROXIMATION: depth, hidden profile geometry and
 // occluded features cannot be recovered reliably from one image.
 import Foundation
+import simd
 
 public enum FaceMeasurement: String, Codable, CaseIterable, Sendable {
     case faceWidth          // cheek-to-cheek contour width / IPD

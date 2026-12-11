@@ -1,5 +1,6 @@
 // Living Earth — independent in-game calendar, clock, seasons, events, weather, sun.
 import Foundation
+import simd
 
 public enum TimeSpeed: String, Codable, CaseIterable, Sendable {
     case paused, realTime, normal, fast, ultra
@@ -222,21 +223,27 @@ public enum WeatherModel {
 
     public static func weather(for clock: GameClock, seed: UInt64 = 7) -> WeatherState {
         let c = clock.components
-        let month = (c.month ?? 1) - 1
-        let dayKey = UInt64((c.year ?? 2026) * 400 + (c.month ?? 1) * 32 + (c.day ?? 1))
-        var rng = SeededRandom(seed: seed &* 31 &+ dayKey)
-        let anomaly = Double(rng.range(-4, 4))
-        let h = clock.hourOfDay
+        let month: Int = (c.month ?? 1) - 1
+        let year: Int = c.year ?? 2026
+        let dayIndex: Int = year * 400 + (month + 1) * 32 + (c.day ?? 1)
+        var rng = SeededRandom(seed: seed &* 31 &+ UInt64(dayIndex))
+        let anomaly: Double = Double(rng.range(-4, 4))
+        let h: Double = clock.hourOfDay
         // Diurnal curve: minimum ~05:00, maximum ~15:00.
-        let diurnal = (1 - cos((h - 5) / 24 * 2 * .pi)) / 2
-        let temp = meanLowC[month] + (meanHighC[month] - meanLowC[month]) * diurnal + anomaly
-        let wet = Double(rng.nextFloat()) < wetDayChance[month]
-        let startHour = Double(rng.range(0, 18)), duration = Double(rng.range(2, 8))
-        let raining = wet && h >= startHour && h < startHour + duration
-        let intensity = raining ? Double(rng.range(0.2, 1)) : 0
-        let precip: Precipitation = !raining ? .none : (temp <= 0.5 ? .snow : (intensity > 0.85 ? .storm : .rain))
-        let cloud = wet ? Double(rng.range(0.6, 1)) : Double(rng.range(0, 0.6))
-        let fog = (h < 9 && Double(rng.nextFloat()) < 0.15) ? Double(rng.range(0.2, 0.6)) : 0.05
+        let phase: Double = (h - 5) / 24 * 2 * Double.pi
+        let diurnal: Double = (1 - cos(phase)) / 2
+        let low: Double = meanLowC[month], high: Double = meanHighC[month]
+        let temp: Double = low + (high - low) * diurnal + anomaly
+        let wet: Bool = Double(rng.nextFloat()) < wetDayChance[month]
+        let startHour: Double = Double(rng.range(0, 18))
+        let endHour: Double = startHour + Double(rng.range(2, 8))
+        let raining: Bool = wet && h >= startHour && h < endHour
+        let intensity: Double = raining ? Double(rng.range(0.2, 1)) : 0
+        let precip: Precipitation
+        if !raining { precip = .none } else if temp <= 0.5 { precip = .snow } else if intensity > 0.85 { precip = .storm } else { precip = .rain }
+        let cloud: Double = wet ? Double(rng.range(0.6, 1)) : Double(rng.range(0, 0.6))
+        let foggy: Bool = h < 9 && Double(rng.nextFloat()) < 0.15
+        let fog: Double = foggy ? Double(rng.range(0.2, 0.6)) : 0.05
         return WeatherState(temperatureC: temp, cloudCover: cloud, precipitation: precip, intensity: intensity,
                             windSpeed: Double(rng.range(1, 9)), fog: fog)
     }
@@ -247,24 +254,29 @@ public enum WeatherModel {
 public enum Astronomy {
     /// Solar direction (engine axes: +X east, +Y up, −Z north) using the NOAA approximation.
     public static func sunDirection(date: Date, latitude: Double, longitude: Double) -> (direction: Vec3, elevationDegrees: Double) {
-        let jd = date.timeIntervalSince1970 / 86_400 + 2_440_587.5
-        let n = jd - 2_451_545.0
-        let L = (280.460 + 0.9856474 * n).truncatingRemainder(dividingBy: 360)
-        let g = ((357.528 + 0.9856003 * n).truncatingRemainder(dividingBy: 360)) * .pi / 180
-        let lambda = (L + 1.915 * sin(g) + 0.020 * sin(2 * g)) * .pi / 180
-        let epsilon = (23.439 - 0.0000004 * n) * .pi / 180
-        let ra = atan2(cos(epsilon) * sin(lambda), cos(lambda))
-        let dec = asin(sin(epsilon) * sin(lambda))
-        let gmst = (18.697374558 + 24.06570982441908 * n).truncatingRemainder(dividingBy: 24)
-        let lst = (gmst * 15 + longitude) * .pi / 180
-        let ha = lst - ra
-        let lat = latitude * .pi / 180
-        let elev = asin(sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(ha))
-        let az = atan2(-sin(ha), tan(dec) * cos(lat) - sin(lat) * cos(ha)) // from north, clockwise
+        let deg: Double = Double.pi / 180
+        let jd: Double = date.timeIntervalSince1970 / 86_400 + 2_440_587.5
+        let n: Double = jd - 2_451_545.0
+        let L: Double = (280.460 + 0.9856474 * n).truncatingRemainder(dividingBy: 360)
+        let gDeg: Double = (357.528 + 0.9856003 * n).truncatingRemainder(dividingBy: 360)
+        let g: Double = gDeg * deg
+        let lambda: Double = (L + 1.915 * sin(g) + 0.020 * sin(2 * g)) * deg
+        let epsilon: Double = (23.439 - 0.0000004 * n) * deg
+        let ra: Double = atan2(cos(epsilon) * sin(lambda), cos(lambda))
+        let dec: Double = asin(sin(epsilon) * sin(lambda))
+        let gmst: Double = (18.697374558 + 24.06570982441908 * n).truncatingRemainder(dividingBy: 24)
+        let lst: Double = (gmst * 15 + longitude) * deg
+        let ha: Double = lst - ra
+        let lat: Double = latitude * deg
+        let sinElev: Double = sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(ha)
+        let elev: Double = asin(sinElev)
+        let azY: Double = -sin(ha)
+        let azX: Double = tan(dec) * cos(lat) - sin(lat) * cos(ha)
+        let az: Double = atan2(azY, azX) // from north, clockwise
         let x = Float(cos(elev) * sin(az))        // east
-        let y = Float(sin(elev))                  // up
-        let z = Float(-cos(elev) * cos(az))       // north is −Z
-        return (Vec3(x, y, z), elev * 180 / .pi)
+        let y = Float(sinElev)                    // up
+        let z = Float(-cos(elev) * cos(az))       // north is -Z
+        return (Vec3(x, y, z), elev / deg)
     }
 
     /// Moon phase 0 (new) ... 0.5 (full) ... 1 (new), from the synodic month.
